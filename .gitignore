@@ -1,0 +1,18 @@
+# Dependencies and caches
+__pycache__/
+*.pyc
+*.pyo
+
+# Ignore local media content so we don't push heavy files to GitHub
+/media/
+
+# IDE files
+.vscode/
+.idea/
+
+# Environment
+.env
+
+# System files
+.DS_Store
+Thumbs.db

@@ -1,0 +1,17 @@
+version: '3.8'
+
+services:
+  media-hoster:
+    build: .
+    container_name: media-hoster
+    ports:
+      - "3000:3000"
+    volumes:
+      # Mount the local 'media' directory to the container
+      - ./media:/app/media
+      # Mount source files so changes auto-reflect without rebuilding
+      - ./server.py:/app/server.py
+      - ./public:/app/public
+    environment:
+      - PORT=3000
+    restart: unless-stopped
