@@ -21,11 +21,14 @@ def main():
             time.sleep(1)
             current_mtime = get_mtimes()
             
-            # If server.py was modified, restart the process
             if current_mtime != last_mtime:
                 print("\n[Watchdog] Change detected in server.py, restarting process...", flush=True)
                 process.terminate()
-                process.wait()
+                try:
+                    process.wait(timeout=2)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait()
                 
                 # Restart
                 process = subprocess.Popen([sys.executable, 'server.py'])
