@@ -22,6 +22,24 @@
         </header>
 
         <main class="main-content">
+            <div class="toolbar" id="toolbar">
+                <div class="filters" id="filter-group">
+                    <button class="filter-btn active" data-filter="all">All</button>
+                    <button class="filter-btn" data-filter="image">Photos</button>
+                    <button class="filter-btn" data-filter="video">Videos</button>
+                </div>
+                <div class="sort-controls">
+                    <select id="sort-by" class="sort-select">
+                        <option value="date">Date</option>
+                        <option value="name">Name</option>
+                    </select>
+                    <select id="sort-dir" class="sort-select">
+                        <option value="desc">Descending</option>
+                        <option value="asc">Ascending</option>
+                    </select>
+                </div>
+            </div>
+
             <div id="media-grid" class="media-grid">
                 <!-- Media cards will be injected here by app.js -->
             </div>
@@ -31,9 +49,16 @@
             </div>
 
             <div class="pagination-controls" id="pagination-controls">
-                <button id="load-more-btn" class="btn primary-btn hidden">
-                    <span>Load More</span>
-                    <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                <button id="prev-btn" class="btn hidden">
+                    <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
+                    <span>Previous</span>
+                </button>
+                <div id="page-info" class="page-info hidden">
+                    Page <span id="current-page-label">1</span> of <span id="total-pages-label">1</span>
+                </div>
+                <button id="next-btn" class="btn primary-btn hidden">
+                    <span>Next</span>
+                    <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
                 </button>
             </div>
         </main>

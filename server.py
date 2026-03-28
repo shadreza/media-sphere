@@ -4,9 +4,18 @@ import urllib.parse
 from http.server import HTTPServer, SimpleHTTPRequestHandler
 import re
 import mimetypes
+import subprocess
+import hashlib
+
+try:
+    from PIL import Image
+    HAS_PILLOW = True
+except ImportError:
+    HAS_PILLOW = False
 
 MEDIA_DIR = os.environ.get("MEDIA_DIR", "media")
 PORT = int(os.environ.get("PORT", "3000"))
+THUMB_DIR = os.path.join(MEDIA_DIR, ".thumbs")
 
 class MediaServerHandler(SimpleHTTPRequestHandler):
     def do_GET(self):
@@ -19,6 +28,11 @@ class MediaServerHandler(SimpleHTTPRequestHandler):
         if parsed_path.path.startswith('/api/download/'):
             filename = urllib.parse.unquote(parsed_path.path[len('/api/download/'):])
             self.handle_download(filename)
+            return
+            
+        if parsed_path.path.startswith('/api/thumb/'):
+            filename = urllib.parse.unquote(parsed_path.path[len('/api/thumb/'):])
+            self.handle_api_thumb(filename)
             return
             
         if parsed_path.path.startswith('/media/'):
@@ -43,7 +57,10 @@ class MediaServerHandler(SimpleHTTPRequestHandler):
     def handle_api_media(self, query):
         params = urllib.parse.parse_qs(query)
         page = int(params.get('page', ['1'])[0])
-        limit = int(params.get('limit', ['20'])[0])
+        limit = int(params.get('limit', ['10'])[0])
+        media_filter = params.get('filter', ['all'])[0]
+        sort_by = params.get('sort_by', ['date'])[0]
+        sort_dir = params.get('sort_dir', ['desc'])[0]
         
         try:
             files = []
@@ -62,15 +79,25 @@ class MediaServerHandler(SimpleHTTPRequestHandler):
                         
                         stat = os.stat(p)
                         content_type, _ = mimetypes.guess_type(p)
+                        file_type = content_type or 'application/octet-stream'
+                        
+                        if media_filter == 'image' and not file_type.startswith('image'):
+                            continue
+                        if media_filter == 'video' and not file_type.startswith('video'):
+                            continue
+                            
                         files.append({
                             'name': rel_path,
                             'size': stat.st_size,
                             'mtime': stat.st_mtime,
-                            'type': content_type or 'application/octet-stream'
+                            'type': file_type
                         })
             
-            # Sort by modification time (newest first)
-            files.sort(key=lambda x: x['mtime'], reverse=True)
+            # Sort files
+            if sort_by == 'name':
+                files.sort(key=lambda x: x['name'].lower(), reverse=(sort_dir == 'desc'))
+            else: # date
+                files.sort(key=lambda x: x['mtime'], reverse=(sort_dir == 'desc'))
             
             total = len(files)
             start = (page - 1) * limit
@@ -182,9 +209,66 @@ class MediaServerHandler(SimpleHTTPRequestHandler):
         except Exception as e:
             print(f"Error serving media: {e}")
 
+    def handle_api_thumb(self, filename):
+        file_path = os.path.abspath(os.path.join(MEDIA_DIR, filename))
+        if not file_path.startswith(os.path.abspath(MEDIA_DIR)):
+            self.send_error(403, "Access Denied")
+            return
+            
+        if not os.path.isfile(file_path):
+            self.send_error(404, "File not found")
+            return
+
+        content_type, _ = mimetypes.guess_type(file_path)
+        content_type = content_type or ''
+        
+        os.makedirs(THUMB_DIR, exist_ok=True)
+        
+        safe_name = hashlib.md5(filename.encode('utf-8')).hexdigest()
+        thumb_ext = '.jpg'
+        thumb_path = os.path.join(THUMB_DIR, safe_name + thumb_ext)
+        
+        if not os.path.exists(thumb_path) or os.stat(thumb_path).st_mtime < os.stat(file_path).st_mtime:
+            success = False
+            if content_type.startswith('image') and HAS_PILLOW:
+                try:
+                    with Image.open(file_path) as img:
+                        img.thumbnail((600, 600))
+                        if img.mode != 'RGB':
+                            img = img.convert('RGB')
+                        img.save(thumb_path, 'JPEG', quality=85)
+                        success = True
+                except Exception as e:
+                    print(f"Error generating image thumb: {e}")
+            elif content_type.startswith('video'):
+                try:
+                    cmd = ['ffmpeg', '-y', '-i', file_path, '-ss', '00:00:01.000', '-vframes', '1', thumb_path]
+                    subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+                    if os.path.exists(thumb_path):
+                        success = True
+                except Exception as e:
+                    print(f"Error generating video thumb (is ffmpeg installed?): {e}")
+                    
+            if not success:
+                self.send_error(404, "Thumbnail cannot be generated")
+                return
+
+        thumb_size = os.path.getsize(thumb_path)
+        self.send_response(200)
+        self.send_header('Content-Type', 'image/jpeg')
+        self.send_header('Content-Length', str(thumb_size))
+        self.send_header('Cache-Control', 'public, max-age=86400')
+        self.end_headers()
+        with open(thumb_path, 'rb') as f:
+            try:
+                self.copyfile(f, self.wfile)
+            except Exception:
+                pass
+
 if __name__ == '__main__':
     # Ensure media directory exists
     os.makedirs(MEDIA_DIR, exist_ok=True)
+    os.makedirs(THUMB_DIR, exist_ok=True)
     
     server_address = ('', 3000)
     httpd = HTTPServer(server_address, MediaServerHandler)

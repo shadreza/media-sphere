@@ -7,7 +7,10 @@ services:
     ports:
       - "3000:3000"
     volumes:
-      # Mount the local 'media' directory to the container
+      # Mount your media directory to the container here.
+      # Windows Example: - "/c/Users/YourName/Videos:/app/media" (or absolute path)
+      # Mac/Linux Example: - "/home/username/Videos:/app/media"
+      # Default: Mounts the local 'media' directory
       - ./media:/app/media
       # Mount source files so changes auto-reflect without rebuilding
       - ./server.py:/app/server.py

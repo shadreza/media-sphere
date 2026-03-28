@@ -1,16 +1,30 @@
 document.addEventListener('DOMContentLoaded', () => {
     // State
     let currentPage = 1;
-    const limit = 24;
+    const limit = 10;
     let totalItems = 0;
     let isLoading = false;
     let mediaFiles = [];
+    let currentFilter = 'all';
+    let currentSortBy = 'date';
+    let currentSortDir = 'desc';
 
     // DOM Elements
     const mediaGrid = document.getElementById('media-grid');
-    const loadMoreBtn = document.getElementById('load-more-btn');
     const loadingSpinner = document.getElementById('loading-spinner');
     const totalCountText = document.getElementById('total-count');
+    
+    // Pagination Elements
+    const prevBtn = document.getElementById('prev-btn');
+    const nextBtn = document.getElementById('next-btn');
+    const pageInfo = document.getElementById('page-info');
+    const currentPageLabel = document.getElementById('current-page-label');
+    const totalPagesLabel = document.getElementById('total-pages-label');
+
+    // Filter & Sort Elements
+    const filterBtns = document.querySelectorAll('.filter-btn');
+    const sortBySelect = document.getElementById('sort-by');
+    const sortDirSelect = document.getElementById('sort-dir');
     
     // Modal Elements
     const modal = document.getElementById('preview-modal');
@@ -23,11 +37,41 @@ document.addEventListener('DOMContentLoaded', () => {
     fetchMedia(currentPage);
 
     // Event Listeners
-    loadMoreBtn.addEventListener('click', () => {
-        if (!isLoading) {
+    prevBtn.addEventListener('click', () => {
+        if (!isLoading && currentPage > 1) {
+            currentPage--;
+            fetchMedia(currentPage);
+        }
+    });
+
+    nextBtn.addEventListener('click', () => {
+        const totalPages = Math.ceil(totalItems / limit);
+        if (!isLoading && currentPage < totalPages) {
             currentPage++;
             fetchMedia(currentPage);
         }
+    });
+
+    filterBtns.forEach(btn => {
+        btn.addEventListener('click', (e) => {
+            filterBtns.forEach(b => b.classList.remove('active'));
+            e.target.classList.add('active');
+            currentFilter = e.target.dataset.filter;
+            currentPage = 1;
+            fetchMedia(currentPage);
+        });
+    });
+
+    sortBySelect.addEventListener('change', (e) => {
+        currentSortBy = e.target.value;
+        currentPage = 1;
+        fetchMedia(currentPage);
+    });
+
+    sortDirSelect.addEventListener('change', (e) => {
+        currentSortDir = e.target.value;
+        currentPage = 1;
+        fetchMedia(currentPage);
     });
 
     closeModalBtn.addEventListener('click', closeModal);
@@ -46,29 +90,43 @@ document.addEventListener('DOMContentLoaded', () => {
     // API Functions
     async function fetchMedia(page) {
         isLoading = true;
-        loadMoreBtn.classList.add('hidden');
+        
+        prevBtn.classList.add('hidden');
+        nextBtn.classList.add('hidden');
+        pageInfo.classList.add('hidden');
         loadingSpinner.classList.remove('hidden');
+        mediaGrid.innerHTML = ''; // Clear existing items
 
         try {
-            const response = await fetch(`/api/media?page=${page}&limit=${limit}`);
+            const url = `/api/media?page=${page}&limit=${limit}&filter=${currentFilter}&sort_by=${currentSortBy}&sort_dir=${currentSortDir}`;
+            const response = await fetch(url);
             if (!response.ok) throw new Error('Failed to fetch media');
             
             const data = await response.json();
             totalItems = data.total;
             totalCountText.textContent = `${totalItems} items`;
             
-            if (data.files.length > 0) {
-                mediaFiles = [...mediaFiles, ...data.files];
-                renderMedia(data.files);
+            mediaFiles = data.files; // Replace state
+            
+            if (mediaFiles.length > 0) {
+                renderMedia(mediaFiles);
+            } else {
+                mediaGrid.innerHTML = '<div style="grid-column: 1/-1; text-align: center; color: var(--text-secondary); padding: 3rem;">No files found matching the current filters.</div>';
             }
 
-            // Show 'Load More' if there are more items
-            if (mediaFiles.length < totalItems) {
-                loadMoreBtn.classList.remove('hidden');
+            // Update Pagination display
+            const totalPages = Math.ceil(totalItems / limit) || 1;
+            currentPageLabel.textContent = currentPage;
+            totalPagesLabel.textContent = totalPages;
+            
+            if (totalItems > 0) {
+                pageInfo.classList.remove('hidden');
+                if (currentPage > 1) prevBtn.classList.remove('hidden');
+                if (currentPage < totalPages) nextBtn.classList.remove('hidden');
             }
         } catch (error) {
             console.error('Error fetching media:', error);
-            // Optionally show error to user
+            mediaGrid.innerHTML = '<div style="grid-column: 1/-1; text-align: center; color: var(--text-secondary); padding: 3rem;">Error loading media.</div>';
         } finally {
             isLoading = false;
             loadingSpinner.classList.add('hidden');
@@ -86,16 +144,16 @@ document.addEventListener('DOMContentLoaded', () => {
             const mediaUrl = `/media/${encodeURIComponent(file.name)}`;
             const downloadUrl = `/api/download/${encodeURIComponent(file.name)}`;
             
-            // Format size
             const sizeMB = (file.size / (1024 * 1024)).toFixed(2);
             
             let thumbnailHtml = '';
             let playOverlay = '';
+            const thumbUrl = `/api/thumb/${encodeURIComponent(file.name)}`;
             
             if (isImage) {
-                thumbnailHtml = `<img src="${mediaUrl}" alt="${file.name}" loading="lazy">`;
+                thumbnailHtml = `<img src="${thumbUrl}" alt="${file.name}" loading="lazy" onerror="this.src='${mediaUrl}'; this.onerror=null;">`;
             } else if (isVideo) {
-                thumbnailHtml = `<video src="${mediaUrl}#t=1" preload="metadata"></video>`;
+                thumbnailHtml = `<img src="${thumbUrl}" alt="${file.name}" loading="lazy" onerror="this.outerHTML='<video src=\\'${mediaUrl}#t=1\\' preload=\\'metadata\\'></video>';">`;
                 playOverlay = `<div class="play-overlay">
                     <svg viewBox="0 0 24 24" width="24" height="24" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" color="white"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
                 </div>`;
